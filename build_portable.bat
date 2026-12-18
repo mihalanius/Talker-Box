@@ -8,7 +8,7 @@ cd /d "%~dp0"
 chcp 65001 >nul
 setlocal
 
-set "VERSION=2.4.0"
+set "VERSION=2.4.7"
 set "OUT=portable\Talker Box Portable"
 set "ZIP=portable\TalkerBox-Portable-v%VERSION%.zip"
 
@@ -38,10 +38,12 @@ cd ..
 
 echo.
 echo [3/5] Collecting portable folder...
-if exist "portable" rmdir /S /Q "portable"
+if exist "%OUT%" rmdir /S /Q "%OUT%"
 mkdir "%OUT%"
 copy /Y "src\dist\TalkerBox.exe" "%OUT%\TalkerBox.exe" >nul
 copy /Y ads.json "%OUT%\" >nul
+
+if exist "settings_default.json" copy /Y settings_default.json "%OUT%\settings.json" >nul
 if exist "ads" xcopy /E /I /Y ads "%OUT%\ads" >nul
 xcopy /E /I /Y sounds "%OUT%\sounds" >nul
 xcopy /E /I /Y fonts "%OUT%\fonts" >nul
@@ -63,7 +65,13 @@ copy /Y "portable_readme.txt" "%OUT%\ПРОЧТИ МЕНЯ.txt" >nul
 
 echo.
 echo [5/5] Packing ZIP...
-if exist "%ZIP%" del /Q "%ZIP%"
+if exist "%ZIP%" (
+    echo.
+    echo [ОШИБКА] архив этой версии уже существует: %ZIP%
+    echo Не перезаписываю. Поднимите VERSION в этом файле и запустите снова.
+    pause
+    exit /b 1
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path '%OUT%\*' -DestinationPath '%ZIP%' -Force"
 if errorlevel 1 (
     echo WARNING: ZIP not created ^(folder is ready anyway^)

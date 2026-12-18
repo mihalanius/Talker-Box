@@ -1,0 +1,14 @@
+{
+  "hotkey": "ctrl+win",
+  "mode": "toggle",
+  "auto_send": true,
+  "auto_start": true,
+  "minimize_to_tray": true,
+  "cloud_enabled": true,
+  "cloud_bg": "#ececec",
+  "cloud_fg": "#5c5c5c",
+  "cloud_font": 16,
+  "cloud_font_name": "",
+  "cloud_opacity": 100,
+  "mic_device": ""
+}

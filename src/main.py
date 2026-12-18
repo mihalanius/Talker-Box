@@ -21,7 +21,7 @@ from stream_overlay import StreamOverlay
 from settings_manager import SettingsManager
 from ad_manager import AdManager
 from ad_banner import AdBanner, BANNER_HEIGHT
-from licensing import License
+from licensing import License, LICENSING_ENABLED
 from telemetry import Telemetry, advertisement_id
 from waveform import WaveformWindow
 from hotkey_hook import HotkeyListener, start_capture
@@ -2236,6 +2236,20 @@ h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
 
     def _apply_license(self):
         """Применить ограничения согласно режиму: trial / free / pro."""
+        if not LICENSING_ENABLED:
+            # лицензирование выключено — никаких замков, отключений облачка и рекламы
+            try:
+                self.lic_status.setText(self.license.status_text())
+            except Exception:
+                pass
+            try:
+                self._set_ad_visible(False)
+            except Exception:
+                pass
+            log("LICENSE", "disabled — все функции открыты")
+            QTimer.singleShot(1500, lambda: setattr(self, "_startup", False))
+            return
+
         lic = self.license
         if not lic.can("dictionary"):
             self.btn_tab_dict.set_label("🔒 Словарь")
@@ -2531,7 +2545,9 @@ h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.01em; }
             self.recorder.stream_hook = self.phrase_stream.feed
             self.recorder.start()
             self._ignore_text = False   # новая диктовка — её текст вставлять можно
-            if self.settings.get("cloud_enabled", True):
+            cloud_on = self.settings.get("cloud_enabled", True)
+            log("CLOUD", f"enabled={cloud_on} mode={self.license.mode() if hasattr(self, 'license') else '?'}")
+            if cloud_on:
                 self.waveform.hide_wave()   # волна живёт в облачке
                 self.stream_overlay.show_idle()   # сразу после хоткея — спокойная волна, облачко потом
             else:

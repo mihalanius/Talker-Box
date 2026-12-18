@@ -39,6 +39,8 @@ class PhraseStream:
         self._speech = False
         self._silence = 0.0
         self._last_partial = 0.0
+        self._noise = getattr(self, "_noise", 0.0)   # шумовой пол (для адаптивного порога)
+        self._last_level_log = 0.0
 
     @property
     def is_speech(self):
@@ -50,16 +52,39 @@ class PhraseStream:
         log("PHRASE_STREAM", "started")
 
     def feed(self, chunk):
-        """Сюда приходят кусочки микрофона (numpy int16, форма (N, 1))."""
+        """Сюда приходят кусочки микрофона (numpy int16, форма (N, 1)).
+
+        В onefile-сборке sounddevice иногда отдаёт float32 (-1..1) вместо int16 —
+        тогда уровень считался как ~1e-5 и живое распознавание «не слышало» речь.
+        Поэтому приводим буфер к int16 сами.
+        """
         try:
             if chunk is None or len(chunk) == 0:
                 return
             data = chunk.flatten()
+            if data.dtype.kind == "f":
+                data = np.clip(data, -1.0, 1.0)
+                data = (data * 32767.0).astype(np.int16)
+            elif data.dtype != np.int16:
+                data = data.astype(np.int16)
+            if not getattr(self, "_dtype_logged", False):
+                self._dtype_logged = True
+                log("PHRASE_HOOK", f"first chunk dtype={chunk.dtype} -> {data.dtype}")
             level = float(np.abs(data).mean()) / 32768.0
             self.last_level = level
             dur = len(data) / SAMPLE_RATE
 
-            if level >= self.silence_thresh:
+            # порог адаптивный: жёсткий минимум + превышение шумового пола.
+            # В onefile-сборке микрофон отдаёт тише, фиксированные 0.007 не срабатывали.
+            noise = getattr(self, "_noise", 0.0)
+            thresh = max(self.silence_thresh * 0.35, noise * 2.5)
+
+            now_log = time.monotonic()
+            if now_log - getattr(self, "_last_level_log", 0.0) >= 1.0:
+                self._last_level_log = now_log
+                log("PHRASE_LEVEL", f"level={level:.4f} noise={noise:.4f} thresh={thresh:.4f}")
+
+            if level >= thresh:
                 if not self._speech:
                     self._speech = True
                     log("PHRASE_SPEECH", f"level={level:.4f}")
@@ -75,6 +100,8 @@ class PhraseStream:
                 if self._samples >= int(self.max_phrase_sec * SAMPLE_RATE):
                     self._finish()
             else:
+                # тишина — подтягиваем шумовой пол к текущему уровню
+                self._noise = 0.9 * getattr(self, "_noise", 0.0) + 0.1 * level
                 if self._speech:
                     self._chunks.append(data)
                     self._samples += len(data)
